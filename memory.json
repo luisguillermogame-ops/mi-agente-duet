@@ -14,8 +14,8 @@
   },
   "permissions": {
     "gmail": {
-      "granted": false,
-      "account": null,
+      "granted": true,
+      "account": "luisguillermogame@gmail.com",
       "delete_senders": [],
       "protect_keywords": [
         "banco",
