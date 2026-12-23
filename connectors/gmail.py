@@ -1,4 +1,5 @@
-import os, imaplib, email
+import os, json, imaplib, email
+from pathlib import Path
 from email.header import decode_header
 from connectors.base import BaseConnector
 
@@ -6,7 +7,18 @@ class GmailConnector(BaseConnector):
     name = "gmail"
     HOST = "imap.gmail.com"
 
+    def _load_secrets(self):
+        p = Path("secrets.json")
+        if p.exists():
+            try:
+                data = json.loads(p.read_text(encoding="utf-8"))
+                for k, v in data.items():
+                    if v: os.environ.setdefault(k, str(v))
+            except Exception:
+                pass
+
     def _creds(self):
+        self._load_secrets()
         return os.getenv("GMAIL_USER"), os.getenv("GMAIL_APP_PASSWORD")
 
     def _connect(self):
