@@ -2,7 +2,7 @@
   "version": "1.0",
   "owner": {
     "telegram_chat_id": 5893532202,
-    "github_user": null
+    "github_user": "luisguillermogame-ops"
   },
   "models": {
     "API_URL": "https://openrouter.ai/api/v1/chat/completions",
@@ -30,8 +30,8 @@
       "account": "5893532202"
     },
     "github": {
-      "granted": false,
-      "account": null,
+      "granted": true,
+      "account": "luisguillermogame-ops",
       "repo": "mi-agente-duet"
     },
     "webhooks": []
