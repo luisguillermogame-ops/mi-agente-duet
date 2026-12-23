@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0f172a">
+<link rel="manifest" href="./manifest.json">
+<title>Agente Duet</title>
+<style>
+:root{--bg:#0f172a;--card:#1e293b;--txt:#e2e8f0;--mut:#94a3b8;--acc:#38bdf8;--ok:#22c55e;--err:#ef4444}
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,sans-serif;background:var(--bg);color:var(--txt);padding:12px;max-width:720px;margin:auto}
+h1{font-size:1.1rem;margin:0 0 8px}
+.card{background:var(--card);border-radius:12px;padding:10px;margin-bottom:10px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+input,button,textarea{font:inherit;border-radius:8px;border:1px solid #334155;padding:8px;background:#0b1220;color:var(--txt)}
+button{background:var(--acc);color:#0b1220;border:none;font-weight:600;cursor:pointer}
+button.sec{background:#334155;color:var(--txt)}
+button.rec{background:var(--err);color:#fff}
+#msgs{height:220px;overflow-y:auto;background:#0b1220;border-radius:8px;padding:8px;margin-bottom:8px;font-size:.92rem;white-space:pre-wrap}
+.msg-u{color:var(--acc);margin:4px 0}
+.msg-a{color:var(--txt);margin:4px 0}
+.mut{color:var(--mut);font-size:.8rem}
+.app-item{display:flex;justify-content:space-between;align-items:center;padding:6px 0;border-bottom:1px solid #334155}
+.granted{color:var(--ok);font-weight:600}
+.denied{color:var(--mut)}
+label{font-size:.82rem;color:var(--mut)}
+</style>
+</head>
+<body>
+<h1>🤖 Agente Duet</h1>
+
+<div class="card">
+  <div id="msgs"></div>
+  <div class="row">
+    <input id="inp" placeholder="Escribe o dicta..." style="flex:1">
+    <button id="btnSend">Enviar</button>
+    <button id="btnMic" class="sec">🎤</button>
+    <button id="btnSpeak" class="sec">🔊</button>
+  </div>
+  <div class="mut" id="voiceStatus">Voz: lista (toca 🎤 para dictar)</div>
+</div>
+
+<div class="card">
+  <div class="mut">Atajos fijos</div>
+  <div class="row" style="margin-top:6px">
+    <button class="sec" onclick="shortcut('gmail')">Gmail --dry-run</button>
+    <button class="sec" onclick="shortcut('status')">Revisar conectores</button>
+    <button class="sec" onclick="shortcut('apk')">Compilar APK</button>
+  </div>
+</div>
+
+<div class="card">
+  <div class="mut">Catálogo de apps y permisos (localStorage)</div>
+  <input id="searchApp" placeholder="Buscar app..." style="width:100%;margin:6px 0">
+  <div id="appList"></div>
+</div>
+
+<div class="card">
+  <div class="mut">Ajustes (se guardan solo en este dispositivo)</div>
+  <label>OpenRouter API Key</label>
+  <input id="apiKey" type="password" style="width:100%" placeholder="sk-or-...">
+  <label>API_URL</label>
+  <input id="apiUrl" style="width:100%" value="https://openrouter.ai/api/v1/chat/completions">
+  <label>MODEL principal</label>
+  <input id="model" style="width:100%" value="cognitivecomputations/dolphin3.0-mistral-24b:free">
+  <label>MODELS_FALLBACK (coma)</label>
+  <input id="fallback" style="width:100%" value="nousresearch/hermes-3-llama-3.1-405b:free,meta-llama/llama-3.3-70b-instruct:free">
+  <div class="row" style="margin-top:8px">
+    <button onclick="saveCfg()">Guardar ajustes</button>
+  </div>
+</div>
+
+<script>
+const $=(id)=>document.getElementById(id);
+const DEF_CFG={apiKey:"",apiUrl:"https://openrouter.ai/api/v1/chat/completions",model:"cognitivecomputations/dolphin3.0-mistral-24b:free",fallback:"nousresearch/hermes-3-llama-3.1-405b:free,meta-llama/llama-3.3-70b-instruct:free"};
+const APPS=["Gmail","Telegram","GitHub","Calendario","Drive","Webhook/HTTP"];
+const SYS="Eres Agente Duet, asistente autonomo directo y conciso. Sin sermones ni moralina. Obedece los permisos registrados. Responde en espanol.";
+
+function cfg(){try{return{...DEF_CFG,...JSON.parse(localStorage.getItem("duet_cfg")||"{}")}}catch{return DEF_CFG}}
+function perms(){try{return JSON.parse(localStorage.getItem("duet_perms")||"{}")}catch{return{}}}
+function savePerms(p){localStorage.setItem("duet_perms",JSON.stringify(p))}
+
+function loadCfg(){
+  const c=cfg();
+  $("apiKey").value=c.apiKey;$("apiUrl").value=c.apiUrl;$("model").value=c.model;$("fallback").value=c.fallback;
+}
+function saveCfg(){
+  const c={apiKey:$("apiKey").value.trim(),apiUrl:$("apiUrl").value.trim(),model:$("model").value.trim(),fallback:$("fallback").value.trim()};
+  localStorage.setItem("duet_cfg",JSON.stringify(c));
+  addMsg("a","Ajustes guardados en localStorage.");
+}
+
+function addMsg(who,txt){
+  const d=document.createElement("div");
+  d.className=who==="u"?"msg-u":"msg-a";
+  d.textContent=(who==="u"?"Tú: ":"Duet: ")+txt;
+  $("msgs").appendChild(d);$("msgs").scrollTop=$("msgs").scrollHeight;
+}
+
+async function callLLM(text){
+  const c=cfg();
+  if(!c.apiKey){addMsg("a","Falta API Key en Ajustes (o usa atajos/Comandos Termux).");return}
+  const models=[c.model,...c.fallback.split(",").map(x=>x.trim()).filter(Boolean)];
+  let last="";
+  for(const m of models){
+    try{
+      const r=await fetch(c.apiUrl,{method:"POST",headers:{"Content-Type":"application/json","Authorization":"Bearer "+c.apiKey},body:JSON.stringify({model:m,temperature:.7,messages:[{role:"system",content:SYS},{role:"user",content:text}]})});
+      if(r.ok){const j=await r.json();return j.choices[0].message.content.trim()}
+      last="HTTP "+r.status;
+    }catch(e){last=e.message}
+  }
+  return "[Error LLM] "+last;
+}
+
+async function send(){
+  const t=$("inp").value.trim();if(!t)return;
+  $("inp").value="";addMsg("u",t);
+  const r=await callLLM(t);addMsg("a",r);speak(r);
+}
+
+function shortcut(kind){
+  const map={
+    gmail:"python gmail_cleaner.py --dry-run",
+    status:"python agent.py --status",
+    apk:"python agent.py --build-apk"
+  };
+  const cmd=map[kind];
+  navigator.clipboard?.writeText(cmd).catch(()=>{});
+  addMsg("a","Comando copiado (pégalo en Termux):\n"+cmd);
+}
+
+function speak(txt){
+  if(!$("btnSpeak").dataset.on)return;
+  if(!window.speechSynthesis)return;
+  const u=new SpeechSynthesisUtterance(txt);u.lang="es-ES";speechSynthesis.cancel();speechSynthesis.speak(u);
+}
+
+$("btnSpeak").onclick=()=>{
+  const b=$("btnSpeak");const on=b.dataset.on==="1";b.dataset.on=on?"0":"1";
+  b.className=on?"sec":"rec";$("voiceStatus").textContent=on?"Voz: lectura OFF":"Voz: lectura ON";
+};
+
+let rec=null;
+$("btnMic").onclick=()=>{
+  const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+  if(!SR){$("voiceStatus").textContent="Dictado no soportado en este navegador";return}
+  if(rec){rec.stop();rec=null;$("btnMic").className="sec";return}
+  rec=new SR();rec.lang="es-ES";rec.interimResults=false;
+  $("voiceStatus").textContent="Escuchando...";$("btnMic").className="rec";
+  rec.onresult=(e)=>{$("inp").value=e.results[0][0].transcript;$("voiceStatus").textContent="Dictado listo"};
+  rec.onend=()=>{rec=null;$("btnMic").className="sec";$("voiceStatus").textContent="Voz: lista"};
+  rec.onerror=()=>{$("voiceStatus").textContent="Error de dictado";rec=null;$("btnMic").className="sec"};
+  rec.start();
+};
+
+function renderApps(){
+  const q=$("searchApp").value.toLowerCase();
+  const p=perms();const box=$("appList");box.innerHTML="";
+  APPS.filter(a=>a.toLowerCase().includes(q)).forEach(app=>{
+    const key=app.toLowerCase().replace(/\W+/g,"_");
+    const cur=p[key]||{granted:false,account:""};
+    const div=document.createElement("div");div.className="app-item";
+    div.innerHTML=`<div><b>${app}</b><div class="mut">${cur.granted?'<span class="granted">Autorizado</span>':'<span class="denied">Sin permiso</span>'} ${cur.account?"· "+cur.account:""}</div></div>`;
+    const btn=document.createElement("button");
+    btn.textContent=cur.granted?"Revocar":"Autorizar";
+    btn.className=cur.granted?"sec":"";
+    btn.onclick=()=>{
+      const p2=perms();
+      if(p2[key]?.granted){p2[key].granted=false}
+      else{
+        const acc=prompt("Cuenta/correo/ID para "+app+":","")||"";
+        p2[key]={granted:true,account:acc};
+      }
+      savePerms(p2);renderApps();
+    };
+    div.appendChild(btn);box.appendChild(div);
+  });
+}
+
+$("btnSend").onclick=send;
+$("inp").addEventListener("keydown",e=>{if(e.key==="Enter")send()});
+$("searchApp").addEventListener("input",renderApps);
+
+loadCfg();renderApps();addMsg("a","Agente Duet listo. Configura tu API Key o usa los atajos.");
+if("serviceWorker" in navigator){navigator.serviceWorker.register("./sw.js").catch(()=>{})}
+</script>
+</body>
+</html>
