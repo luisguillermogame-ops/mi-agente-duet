@@ -6,10 +6,11 @@
   },
   "models": {
     "API_URL": "https://openrouter.ai/api/v1/chat/completions",
-    "MODEL": "cognitivecomputations/dolphin3.0-mistral-24b:free",
+    "MODEL": "google/gemma-4-31b-it:free",
     "MODELS_FALLBACK": [
-      "nousresearch/hermes-3-llama-3.1-405b:free",
-      "meta-llama/llama-3.3-70b-instruct:free"
+      "google/gemma-4-26b-a4b-it:free",
+      "liquid/lfm-3-1.7b:free",
+      "z-ai/glm-5.3:free"
     ]
   },
   "permissions": {
