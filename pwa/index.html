@@ -39,10 +39,11 @@ label{font-size:.82rem;color:var(--mut)}
     <button id="btnSpeak" class="sec">🔊</button>
   </div>
   <div class="mut" id="voiceStatus">Voz: lista (toca 🎤 para dictar)</div>
+  <div class="mut" id="termuxStatus">Termux: comprobando...</div>
 </div>
 
 <div class="card">
-  <div class="mut">Atajos fijos</div>
+  <div class="mut">Atajos fijos (se ejecutan directo en Termux)</div>
   <div class="row" style="margin-top:6px">
     <button class="sec" onclick="shortcut('gmail')">Gmail --dry-run</button>
     <button class="sec" onclick="shortcut('status')">Revisar conectores</button>
@@ -63,9 +64,11 @@ label{font-size:.82rem;color:var(--mut)}
   <label>API_URL</label>
   <input id="apiUrl" style="width:100%" value="https://openrouter.ai/api/v1/chat/completions">
   <label>MODEL principal</label>
-  <input id="model" style="width:100%" value="cognitivecomputations/dolphin3.0-mistral-24b:free">
+  <input id="model" style="width:100%" value="google/gemma-4-31b-it:free">
   <label>MODELS_FALLBACK (coma)</label>
-  <input id="fallback" style="width:100%" value="nousresearch/hermes-3-llama-3.1-405b:free,meta-llama/llama-3.3-70b-instruct:free">
+  <input id="fallback" style="width:100%" value="google/gemma-4-26b-a4b-it:free,liquid/lfm-3-1.7b:free,z-ai/glm-5.3:free">
+  <label>Termux Server URL</label>
+  <input id="termuxUrl" style="width:100%" value="http://127.0.0.1:8765">
   <div class="row" style="margin-top:8px">
     <button onclick="saveCfg()">Guardar ajustes</button>
   </div>
@@ -73,7 +76,7 @@ label{font-size:.82rem;color:var(--mut)}
 
 <script>
 const $=(id)=>document.getElementById(id);
-const DEF_CFG={apiKey:"",apiUrl:"https://openrouter.ai/api/v1/chat/completions",model:"cognitivecomputations/dolphin3.0-mistral-24b:free",fallback:"nousresearch/hermes-3-llama-3.1-405b:free,meta-llama/llama-3.3-70b-instruct:free"};
+const DEF_CFG={apiKey:"",apiUrl:"https://openrouter.ai/api/v1/chat/completions",model:"google/gemma-4-31b-it:free",fallback:"google/gemma-4-26b-a4b-it:free,liquid/lfm-3-1.7b:free,z-ai/glm-5.3:free",termuxUrl:"http://127.0.0.1:8765"};
 const APPS=["Gmail","Telegram","GitHub","Calendario","Drive","Webhook/HTTP"];
 const SYS="Eres Agente Duet, asistente autonomo directo y conciso. Sin sermones ni moralina. Obedece los permisos registrados. Responde en espanol.";
 
@@ -84,11 +87,13 @@ function savePerms(p){localStorage.setItem("duet_perms",JSON.stringify(p))}
 function loadCfg(){
   const c=cfg();
   $("apiKey").value=c.apiKey;$("apiUrl").value=c.apiUrl;$("model").value=c.model;$("fallback").value=c.fallback;
+  if($("termuxUrl"))$("termuxUrl").value=c.termuxUrl;
 }
 function saveCfg(){
-  const c={apiKey:$("apiKey").value.trim(),apiUrl:$("apiUrl").value.trim(),model:$("model").value.trim(),fallback:$("fallback").value.trim()};
+  const c={apiKey:$("apiKey").value.trim(),apiUrl:$("apiUrl").value.trim(),model:$("model").value.trim(),fallback:$("fallback").value.trim(),termuxUrl:($("termuxUrl")?$("termuxUrl").value.trim():DEF_CFG.termuxUrl)};
   localStorage.setItem("duet_cfg",JSON.stringify(c));
   addMsg("a","Ajustes guardados en localStorage.");
+  checkTermux();
 }
 
 function addMsg(who,txt){
@@ -98,9 +103,40 @@ function addMsg(who,txt){
   $("msgs").appendChild(d);$("msgs").scrollTop=$("msgs").scrollHeight;
 }
 
+async function checkTermux(){
+  const url=cfg().termuxUrl||DEF_CFG.termuxUrl;
+  try{
+    const r=await fetch(url+"/ping",{cache:"no-store"});
+    if(r.ok){
+      const j=await r.json();
+      $("termuxStatus").textContent=j.ok?"Termux: conectado (127.0.0.1:8765)":"Termux: sin respuesta";
+      return true;
+    }
+  }catch(e){}
+  $("termuxStatus").textContent="Termux: desconectado (enciende termux_server.py)";
+  return false;
+}
+
+async function termuxRun(action,text){
+  const url=cfg().termuxUrl||DEF_CFG.termuxUrl;
+  try{
+    const ctrl=new AbortController();
+    const tid=setTimeout(()=>ctrl.abort(),60000);
+    const r=await fetch(url+"/run",{
+      method:"POST",
+      headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({action,text}),
+      signal:ctrl.signal
+    });
+    clearTimeout(tid);
+    if(!r.ok)return null;
+    return await r.json();
+  }catch(e){return null}
+}
+
 async function callLLM(text){
   const c=cfg();
-  if(!c.apiKey){addMsg("a","Falta API Key en Ajustes (o usa atajos/Comandos Termux).");return}
+  if(!c.apiKey){addMsg("a","Falta API Key en Ajustes (o enciende Termux Server).");return}
   const models=[c.model,...c.fallback.split(",").map(x=>x.trim()).filter(Boolean)];
   let last="";
   for(const m of models){
@@ -116,18 +152,27 @@ async function callLLM(text){
 async function send(){
   const t=$("inp").value.trim();if(!t)return;
   $("inp").value="";addMsg("u",t);
+  const tr=await termuxRun("prompt",t);
+  if(tr && tr.output){addMsg("a",tr.output);speak(tr.output);return}
   const r=await callLLM(t);addMsg("a",r);speak(r);
 }
 
-function shortcut(kind){
+async function shortcut(kind){
   const map={
-    gmail:"python gmail_cleaner.py --dry-run",
-    status:"python agent.py --status",
-    apk:"python agent.py --build-apk"
+    gmail:{action:"gmail_dry",cmd:"python gmail_cleaner.py --dry-run"},
+    status:{action:"status",cmd:"python agent.py --status"},
+    apk:{action:"build_apk",cmd:"python agent.py --build-apk"}
   };
-  const cmd=map[kind];
-  navigator.clipboard?.writeText(cmd).catch(()=>{});
-  addMsg("a","Comando copiado (pégalo en Termux):\n"+cmd);
+  const item=map[kind];
+  addMsg("a","Ejecutando en Termux: "+item.cmd);
+  const tr=await termuxRun(item.action,"");
+  if(tr){
+    if(tr.ok)addMsg("a",tr.output||"Comando ejecutado en Termux.");
+    else addMsg("a","Error en Termux: "+(tr.error||tr.output||"fallo"));
+    return;
+  }
+  navigator.clipboard?.writeText(item.cmd).catch(()=>{});
+  addMsg("a","Termux desconectado. Comando copiado al portapapeles:\n"+item.cmd);
 }
 
 function speak(txt){
@@ -182,7 +227,9 @@ $("btnSend").onclick=send;
 $("inp").addEventListener("keydown",e=>{if(e.key==="Enter")send()});
 $("searchApp").addEventListener("input",renderApps);
 
-loadCfg();renderApps();addMsg("a","Agente Duet listo. Configura tu API Key o usa los atajos.");
+loadCfg();renderApps();addMsg("a","Agente Duet listo. Si Termux Server está encendido, atajos y chat irán directo a Termux.");
+checkTermux();
+setInterval(checkTermux, 15000);
 if("serviceWorker" in navigator){navigator.serviceWorker.register("./sw.js").catch(()=>{})}
 </script>
 </body>
