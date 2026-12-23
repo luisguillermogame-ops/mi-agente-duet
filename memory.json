@@ -1,7 +1,7 @@
 {
   "version": "1.0",
   "owner": {
-    "telegram_chat_id": null,
+    "telegram_chat_id": 5893532202,
     "github_user": null
   },
   "models": {
@@ -17,11 +17,17 @@
       "granted": false,
       "account": null,
       "delete_senders": [],
-      "protect_keywords": ["banco", "factura", "invoice", "bank", "tarjeta"]
+      "protect_keywords": [
+        "banco",
+        "factura",
+        "invoice",
+        "bank",
+        "tarjeta"
+      ]
     },
     "telegram": {
-      "granted": false,
-      "account": null
+      "granted": true,
+      "account": "5893532202"
     },
     "github": {
       "granted": false,

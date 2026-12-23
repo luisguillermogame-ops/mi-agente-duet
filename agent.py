@@ -69,10 +69,12 @@ def cmd_connect(mem, name, account, grant=True, disable=False):
         print(name, "deshabilitado ->", c.disable()); return
     extra = {"repo": "mi-agente-duet"} if name == "github" else {}
     res = c.grant(account=account, **extra)
-    if name == "telegram" and account and account.isdigit():
-        mem.setdefault("owner", {})["telegram_chat_id"] = int(account); save_mem(mem)
+    if name == "telegram" and account and str(account).isdigit():
+        c.mem.setdefault("owner", {})["telegram_chat_id"] = int(account)
+        c._save()
     if name == "github" and account:
-        mem.setdefault("owner", {})["github_user"] = account; save_mem(mem)
+        c.mem.setdefault("owner", {})["github_user"] = account
+        c._save()
     print(name, "autorizado ->", res)
 
 def main():
