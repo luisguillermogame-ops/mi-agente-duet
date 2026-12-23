@@ -1,0 +1,25 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+
+# Logs
+logs/*.log
+logs/*.txt
+
+# Secretos y entorno local (NUNCA subir al repo)
+.env
+.env.*
+*.token
+secrets.json
+memory.local.json
+
+# Android / Termux
+storage/
+*.apk
+
+# Sistema
+.DS_Store
+Thumbs.db

@@ -1,0 +1,50 @@
+{
+  "version": "1.0",
+  "owner": {
+    "telegram_chat_id": null,
+    "github_user": null
+  },
+  "models": {
+    "API_URL": "https://openrouter.ai/api/v1/chat/completions",
+    "MODEL": "cognitivecomputations/dolphin3.0-mistral-24b:free",
+    "MODELS_FALLBACK": [
+      "nousresearch/hermes-3-llama-3.1-405b:free",
+      "meta-llama/llama-3.3-70b-instruct:free"
+    ]
+  },
+  "permissions": {
+    "gmail": {
+      "granted": false,
+      "account": null,
+      "delete_senders": [],
+      "protect_keywords": ["banco", "factura", "invoice", "bank", "tarjeta"]
+    },
+    "telegram": {
+      "granted": false,
+      "account": null
+    },
+    "github": {
+      "granted": false,
+      "account": null,
+      "repo": "mi-agente-duet"
+    },
+    "webhooks": []
+  },
+  "shortcuts": {
+    "gmail_dry_run": {
+      "label": "Limpieza Gmail (simulacion)",
+      "command": "python gmail_cleaner.py --dry-run"
+    },
+    "review_connectors": {
+      "label": "Revisar conectores",
+      "command": "python agent.py --status"
+    },
+    "build_apk": {
+      "label": "Compilar APK",
+      "command": "python agent.py --build-apk"
+    }
+  },
+  "apk": {
+    "dest_folder": "/storage/emulated/0/Download/mi-agente-duet"
+  }
+}
